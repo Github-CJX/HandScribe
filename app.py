@@ -22,6 +22,7 @@ from flask import (
     render_template,
     request,
     Response,
+    session,
     send_file,
     send_from_directory,
     url_for,
@@ -42,6 +43,120 @@ for d in (UPLOAD_DIR, OUTPUT_DIR):
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50MB
+app.secret_key = os.urandom(24)  # session 加密（语言偏好）
+
+# ---- 界面国际化（中文默认，英文可切换） ----
+# 英文文案；中文直接用模板里的原文
+I18N = {
+    "app_name": {"en": "HandScribe"},
+    "upload": {"en": "Upload"},
+    "uploading": {"en": "Uploading…"},
+    "generating": {"en": "Generating…"},
+    "download_pdf": {"en": "Download PDF"},
+    "back_edit": {"en": "Back to Edit"},
+    "new_doc": {"en": "New Doc"},
+    "save": {"en": "Save"},
+    "language": {"en": "Language"},
+    # 首页
+    "home_tagline": {"en": "Upload a PDF, mark the spots to fill, simulate real handwriting, and export a phone-photo style PDF."},
+    "home_feature_box": {"en": "Manual boxes"},
+    "home_feature_box_desc": {"en": "Drag to mark fill positions; move and resize freely."},
+    "home_feature_hand": {"en": "Real handwriting"},
+    "home_feature_hand_desc": {"en": "Per-character offset, jitter and ink variation, like a real person wrote it."},
+    "home_feature_grade": {"en": "Grading marks"},
+    "home_feature_grade_desc": {"en": "Red check/cross marks, many styles, real-time tuning."},
+    "home_upload_prompt": {"en": "Click or drag a PDF here"},
+    "home_upload_hint": {"en": "Supports PDF worksheets"},
+    "home_font_label": {"en": "Handwriting font"},
+    "home_submit": {"en": "Upload →"},
+    # 编辑页
+    "edit_page_preview": {"en": "Page preview"},
+    "edit_page_hint": {"en": "Drag to box-select · zoom to see small text"},
+    "edit_drag_hint": {"en": "Drag boxes · move/resize · Delete removes"},
+    "edit_generate": {"en": "Generate PDF"},
+    "edit_global": {"en": "Global settings"},
+    "edit_font": {"en": "Handwriting font"},
+    "edit_color": {"en": "Pen color"},
+    "edit_boxcount": {"en": "Boxes"},
+    "edit_fontsize": {"en": "Font size"},
+    "edit_sample": {"en": "Sample"},
+    "edit_box_settings": {"en": "Selected box"},
+    "edit_delete": {"en": "Delete"},
+    "edit_deselect": {"en": "Deselect"},
+    "edit_empty": {"en": "Drag a box on the preview to configure it."},
+    "edit_type": {"en": "Type"},
+    "edit_type_text": {"en": "Fill text"},
+    "edit_type_check": {"en": "Checkmark ✓"},
+    "edit_type_cross": {"en": "Cross ✗"},
+    "edit_content": {"en": "Content"},
+    "edit_mark_style": {"en": "Mark style"},
+    "edit_box_font": {"en": "This box font"},
+    "edit_confirm_delete": {"en": "Delete this box?"},
+    "edit_need_content": {"en": "Box and fill at least one spot first."},
+    # 预览页
+    "preview_effects": {"en": "Effects (live)"},
+    "preview_style": {"en": "Capture style"},
+    "preview_style_phone": {"en": "Phone photo"},
+    "preview_style_scan": {"en": "Scanner"},
+    "preview_washout": {"en": "Lift"},
+    "preview_contrast": {"en": "Contrast"},
+    "preview_noise": {"en": "Noise"},
+    "preview_blur": {"en": "Blur"},
+    "preview_tilt": {"en": "Tilt"},
+    "preview_spacing": {"en": "Spacing"},
+    "preview_spacing_hint": {"en": "0=tight, 1=natural, bigger=looser"},
+    "preview_jitter": {"en": "Jitter"},
+    "preview_jitter_hint": {"en": "0=neat, 1=natural, bigger=messier"},
+    "preview_arc": {"en": "Baseline arc"},
+    "preview_arc_hint": {"en": "0=straight, bigger=more curved (default 0)"},
+    "preview_slope": {"en": "Line slant"},
+    "preview_slope_hint": {"en": "0=level, bigger=more slanted (default 0)"},
+    "preview_base_size": {"en": "Base font size"},
+    "preview_base_size_hint": {"en": "Natural size of handwriting (pt)"},
+    "preview_size_var": {"en": "Size variance"},
+    "preview_size_var_hint": {"en": "Min/max per-char size; 0=equal, bigger=more varied"},
+    "preview_reshuffle": {"en": "Reroll handwriting"},
+    "preview_pen": {"en": "Pen color"},
+    "preview_font": {"en": "Font"},
+    "preview_live_hint": {"en": "Adjust left, live preview · Ctrl+scroll to zoom"},
+    "preview_generate_err": {"en": "Generation failed: "},
+    "preview_net_err": {"en": "Network error"},
+    # 笔色 / 字体
+    "ink": {"en": "Ink blue-black"},
+    "black": {"en": "Black"},
+    "blue": {"en": "Blue"},
+    "red": {"en": "Red pen"},
+    "pencil": {"en": "Pencil"},
+    # 补充
+    "license_note": {"en": "Use licensed handwriting fonts."},
+    "preview_title": {"en": "Live Preview"},
+    "edit_title": {"en": "Box & Grade"},
+    "edit_sample_text": {"en": "handwriting sample"},
+    "edit_pos": {"en": "Page"},
+    "edit_pos_page": {"en": ""},
+    "edit_pos_pos": {"en": "pos"},
+    "edit_pos_size": {"en": "size"},
+}
+
+
+def t(key, zh):
+    """模板全局翻译函数：英文时返回英文，否则返回中文原文。"""
+    if session.get("lang") == "en":
+        d = I18N.get(key)
+        if d:
+            return d["en"]
+    return zh
+
+
+app.jinja_env.globals["t"] = t
+
+
+@app.route("/set_lang/<lang>")
+def set_lang(lang: str):
+    """切换界面语言，跳回来源页。"""
+    if lang in ("zh", "en"):
+        session["lang"] = lang
+    return redirect(request.referrer or url_for("index"))
 
 # 任务会话存储：job_id -> 状态
 JOBS = {}

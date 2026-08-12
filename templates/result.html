@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>HandScribe - 实时预览</title>
+    <title>HandScribe - {{ t('preview_title', '实时预览') }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
     <style>
@@ -21,10 +21,15 @@
 <body>
 <nav class="navbar navbar-dark bg-dark">
     <div class="container-fluid">
-        <span class="navbar-brand">✍️ HandScribe <span class="text-white-50 small">实时预览</span></span>
+        <span class="navbar-brand">✍️ HandScribe <span class="text-white-50 small">{{ t('preview_title', '实时预览') }}</span></span>
         <div class="d-flex align-items-center gap-2">
-            <a class="btn btn-outline-light btn-sm" href="{{ url_for('edit', job_id=job_id) }}"><i class="bi bi-pencil"></i> 返回修改</a>
-            <button class="btn btn-success btn-sm" onclick="doDownload()"><i class="bi bi-download"></i> 下载 PDF</button>
+            {% if session.get('lang')=='en' %}
+            <a class="btn btn-outline-light btn-sm" href="{{ url_for('set_lang', lang='zh') }}">中文</a>
+            {% else %}
+            <a class="btn btn-outline-light btn-sm" href="{{ url_for('set_lang', lang='en') }}">English</a>
+            {% endif %}
+            <a class="btn btn-outline-light btn-sm" href="{{ url_for('edit', job_id=job_id) }}"><i class="bi bi-pencil"></i> {{ t('back_edit', '返回修改') }}</a>
+            <button class="btn btn-success btn-sm" onclick="doDownload()"><i class="bi bi-download"></i> {{ t('download_pdf', '下载 PDF') }}</button>
         </div>
     </div>
 </nav>
@@ -34,81 +39,81 @@
         <!-- 左：参数面板 -->
         <div class="col-lg-3">
             <div class="card">
-                <div class="card-header py-2"><i class="bi bi-sliders"></i> 效果参数（实时调整）</div>
+                <div class="card-header py-2"><i class="bi bi-sliders"></i> {{ t('preview_effects', '效果参数（实时调整）') }}</div>
                 <div class="card-body">
                     <div class="param-group">
-                        <label>拍摄风格</label>
+                        <label>{{ t('preview_style', '拍摄风格') }}</label>
                         <select class="form-select form-select-sm" id="s_style">
-                            <option value="phone">手机拍摄</option>
-                            <option value="scan">扫描仪</option>
+                            <option value="phone">{{ t('preview_style_phone', '手机拍摄') }}</option>
+                            <option value="scan">{{ t('preview_style_scan', '扫描仪') }}</option>
                         </select>
                     </div>
                     <div class="param-group">
-                        <label>提亮 <span class="val" id="v_washout"></span></label>
+                        <label>{{ t('preview_washout', '提亮') }} <span class="val" id="v_washout"></span></label>
                         <input type="range" class="form-range" id="s_washout" min="0" max="0.6" step="0.02">
                     </div>
                     <div class="param-group">
-                        <label>对比度 <span class="val" id="v_contrast"></span></label>
+                        <label>{{ t('preview_contrast', '对比度') }} <span class="val" id="v_contrast"></span></label>
                         <input type="range" class="form-range" id="s_contrast" min="0" max="2" step="0.1">
                     </div>
                     <div class="param-group">
-                        <label>噪点 <span class="val" id="v_noise"></span></label>
+                        <label>{{ t('preview_noise', '噪点') }} <span class="val" id="v_noise"></span></label>
                         <input type="range" class="form-range" id="s_noise" min="0" max="25" step="1">
                     </div>
                     <div class="param-group">
-                        <label>模糊 <span class="val" id="v_blur"></span></label>
+                        <label>{{ t('preview_blur', '模糊') }} <span class="val" id="v_blur"></span></label>
                         <input type="range" class="form-range" id="s_blur" min="0" max="2" step="0.1">
                     </div>
                     <div class="param-group">
-                        <label>歪斜 <span class="val" id="v_rotate"></span></label>
+                        <label>{{ t('preview_tilt', '歪斜') }} <span class="val" id="v_rotate"></span></label>
                         <input type="range" class="form-range" id="s_rotate" min="0" max="3" step="0.1">
                     </div>
                     <hr>
                     <div class="param-group">
-                        <label>字间距 <span class="val" id="v_spacing"></span></label>
+                        <label>{{ t('preview_spacing', '字间距') }} <span class="val" id="v_spacing"></span></label>
                         <input type="range" class="form-range" id="s_spacing" min="0" max="3" step="0.05">
-                        <div class="hint">0=紧凑粘连，1=自然手写，越大越松</div>
+                        <div class="hint">{{ t('preview_spacing_hint', '0=紧凑粘连，1=自然手写，越大越松') }}</div>
                     </div>
                     <div class="param-group">
-                        <label>随机扰动 <span class="val" id="v_jitter"></span></label>
+                        <label>{{ t('preview_jitter', '随机扰动') }} <span class="val" id="v_jitter"></span></label>
                         <input type="range" class="form-range" id="s_jitter" min="0" max="2" step="0.05">
-                        <div class="hint">0=规整，1=自然手写，越大越潦草</div>
+                        <div class="hint">{{ t('preview_jitter_hint', '0=规整，1=自然手写，越大越潦草') }}</div>
                     </div>
                     <div class="param-group">
-                        <label>字基线弯曲 <span class="val" id="v_arc"></span></label>
+                        <label>{{ t('preview_arc', '字基线弯曲') }} <span class="val" id="v_arc"></span></label>
                         <input type="range" class="form-range" id="s_arc" min="0" max="3" step="0.1">
-                        <div class="hint">0=整齐不偏，越大字越上下弯曲（默认 0）</div>
+                        <div class="hint">{{ t('preview_arc_hint', '0=整齐不偏，越大字越上下弯曲（默认 0）') }}</div>
                     </div>
                     <div class="param-group">
-                        <label>整行倾斜 <span class="val" id="v_slope"></span></label>
+                        <label>{{ t('preview_slope', '整行倾斜') }} <span class="val" id="v_slope"></span></label>
                         <input type="range" class="form-range" id="s_slope" min="0" max="2" step="0.1">
-                        <div class="hint">0=横平竖直，越大整行越倾斜（默认 0）</div>
+                        <div class="hint">{{ t('preview_slope_hint', '0=横平竖直，越大整行越倾斜（默认 0）') }}</div>
                     </div>
                     <div class="param-group">
-                        <label>基准字大小 <span class="val" id="v_base_size"></span></label>
+                        <label>{{ t('preview_base_size', '基准字大小') }} <span class="val" id="v_base_size"></span></label>
                         <input type="range" class="form-range" id="s_base_size" min="20" max="100" step="1">
-                        <div class="hint">整体手写字的自然大小（pt）</div>
+                        <div class="hint">{{ t('preview_base_size_hint', '整体手写字的自然大小（pt）') }}</div>
                     </div>
                     <div class="param-group">
-                        <label>每字大小差异 <span class="val" id="v_size_var"></span></label>
+                        <label>{{ t('preview_size_var', '每字大小差异') }} <span class="val" id="v_size_var"></span></label>
                         <input type="range" class="form-range" id="s_size_var" min="0" max="4" step="0.05">
-                        <div class="hint">每个字最大/最小差值，0=一样大，越大字越参差</div>
+                        <div class="hint">{{ t('preview_size_var_hint', '每个字最大/最小差值，0=一样大，越大字越参差') }}</div>
                     </div>
                     <div class="d-grid">
-                        <button class="btn btn-outline-secondary btn-sm" onclick="reshuffle()"><i class="bi bi-shuffle"></i> 换一手字</button>
+                        <button class="btn btn-outline-secondary btn-sm" onclick="reshuffle()"><i class="bi bi-shuffle"></i> {{ t('preview_reshuffle', '换一手字') }}</button>
                     </div>
                     <div class="param-group">
-                        <label>笔色</label>
+                        <label>{{ t('preview_pen', '笔色') }}</label>
                         <select class="form-select form-select-sm" id="s_text_color">
-                            <option value="ink">钢笔蓝黑</option>
-                            <option value="black">纯黑</option>
-                            <option value="blue">蓝色</option>
-                            <option value="red">红笔</option>
-                            <option value="pencil">铅笔灰</option>
+                            <option value="ink">{{ t('ink', '钢笔蓝黑') }}</option>
+                            <option value="black">{{ t('black', '纯黑') }}</option>
+                            <option value="blue">{{ t('blue', '蓝色') }}</option>
+                            <option value="red">{{ t('red', '红笔') }}</option>
+                            <option value="pencil">{{ t('pencil', '铅笔灰') }}</option>
                         </select>
                     </div>
                     <div class="param-group">
-                        <label>字体</label>
+                        <label>{{ t('preview_font', '字体') }}</label>
                         <select class="form-select form-select-sm" id="s_font">
                             {% for f in fonts %}<option value="{{ f.path }}">{{ f.name }}</option>{% endfor %}
                         </select>
@@ -120,7 +125,7 @@
         <!-- 右：预览 -->
         <div class="col-lg-9">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="text-muted small"><i class="bi bi-lightning-charge"></i> 调整左侧参数实时更新 · <b>Ctrl+滚轮</b>放大预览</span>
+                <span class="text-muted small"><i class="bi bi-lightning-charge"></i> {{ t('preview_live_hint', '调整左侧参数实时更新 · Ctrl+滚轮放大预览') }}</span>
                 <div class="d-flex align-items-center gap-2">
                     <span class="small fw-bold" id="zoomVal" style="width:48px">100%</span>
                     <div class="btn-group btn-group-sm" id="pageTabs"></div>
@@ -259,14 +264,14 @@
 
     function doDownload() {
         const btn = document.querySelector('.btn-success');
-        btn.disabled = true; btn.textContent = '生成中…';
+        btn.disabled = true; btn.textContent = '{{ t('generating', '生成中…') }}';
         fetch('/generate/' + JOB_ID, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({ settings: collectSettings() })
         }).then(r => r.json()).then(d => {
             // 无论成功失败都先恢复按钮，避免卡在"生成中"
-            btn.disabled = false; btn.textContent = '下载 PDF';
+            btn.disabled = false; btn.textContent = '{{ t('download_pdf', '下载 PDF') }}';
             if (d.ok) {
                 // 用隐藏链接触发下载（附件下载不导航页面，按钮保持可用）
                 const a = document.createElement('a');
@@ -274,9 +279,9 @@
                 a.download = 'filled.pdf';
                 document.body.appendChild(a); a.click(); a.remove();
             } else {
-                alert(d.error || '生成失败');
+                alert(d.error || '{{ t('preview_generate_err', '生成失败：') }}');
             }
-        }).catch(() => { alert('网络错误'); btn.disabled=false; btn.textContent='下载 PDF'; });
+        }).catch(() => { alert('{{ t('preview_net_err', '网络错误') }}'); btn.disabled=false; btn.textContent='{{ t('download_pdf', '下载 PDF') }}'; });
     }
 
     // ---------- Ctrl+滚轮缩放（同批改页） ----------

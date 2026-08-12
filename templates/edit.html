@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>HandScribe - 框选批改</title>
+    <title>HandScribe - {{ t('edit_title', 'Box & Grade') }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
     <style>
@@ -28,8 +28,13 @@
     <div class="container-fluid">
         <span class="navbar-brand">✍️ HandScribe</span>
         <div class="d-flex align-items-center gap-2">
-            <span class="text-light small d-none d-md-inline">拖拽框选位置 · 拖动/缩放调整 · Delete 删除</span>
-            <button class="btn btn-success btn-sm" onclick="doGenerate()"><i class="bi bi-magic"></i> 生成手写 PDF</button>
+            <span class="text-light small d-none d-md-inline">{{ t('edit_drag_hint', '拖拽框选位置 · 拖动/缩放调整 · Delete 删除') }}</span>
+            <button class="btn btn-success btn-sm" onclick="doGenerate()"><i class="bi bi-magic"></i> {{ t('edit_generate', '生成 PDF') }}</button>
+            {% if session.get('lang')=='en' %}
+            <a class="btn btn-sm btn-outline-light" href="{{ url_for('set_lang', lang='zh') }}">中文</a>
+            {% else %}
+            <a class="btn btn-sm btn-outline-light" href="{{ url_for('set_lang', lang='en') }}">English</a>
+            {% endif %}
             <a class="btn btn-sm btn-outline-light" href="{{ url_for('index') }}"><i class="bi bi-arrow-left"></i></a>
         </div>
     </div>
@@ -41,7 +46,7 @@
         <div class="col-lg-7">
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-file-earmark-text"></i> 页面预览 <span class="hint">（拖拽框选 · 放大看清小字）</span></span>
+                    <span><i class="bi bi-file-earmark-text"></i> {{ t('edit_page_preview', '页面预览') }} <span class="hint">（{{ t('edit_page_hint', '拖拽框选 · 放大看清小字') }}）</span></span>
                     <div class="d-flex align-items-center gap-2">
                         <span class="small"><i class="bi bi-zoom-in"></i></span>
                         <input type="range" id="zoomRange" min="50" max="300" step="5" value="100" class="form-range" style="width:120px">
@@ -61,37 +66,37 @@
         <!-- 右：属性面板 -->
         <div class="col-lg-5">
             <div class="card">
-                <div class="card-header"><i class="bi bi-sliders"></i> 全局设置</div>
+                <div class="card-header"><i class="bi bi-sliders"></i> {{ t('edit_global', '全局设置') }}</div>
                 <div class="card-body">
                     <div class="row g-2">
                         <div class="col-md-6">
-                            <label class="form-label small mb-0">手写字体</label>
+                            <label class="form-label small mb-0">{{ t('edit_font', '手写字体') }}</label>
                             <select class="form-select form-select-sm" id="fontSel">
                                 {% for f in fonts %}<option value="{{ f.path }}">{{ f.name }}</option>{% endfor %}
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small mb-0">笔色</label>
+                            <label class="form-label small mb-0">{{ t('edit_color', '笔色') }}</label>
                             <select class="form-select form-select-sm" id="colorSel">
-                                <option value="ink">钢笔蓝黑</option>
-                                <option value="black">纯黑</option>
-                                <option value="blue">蓝色</option>
-                                <option value="red">红笔</option>
-                                <option value="pencil">铅笔灰</option>
+                                <option value="ink">{{ t('ink', '钢笔蓝黑') }}</option>
+                                <option value="black">{{ t('black', '纯黑') }}</option>
+                                <option value="blue">{{ t('blue', '蓝色') }}</option>
+                                <option value="red">{{ t('red', '红笔') }}</option>
+                                <option value="pencil">{{ t('pencil', '铅笔灰') }}</option>
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small mb-0">框数</label>
+                            <label class="form-label small mb-0">{{ t('edit_boxcount', '框数') }}</label>
                             <input class="form-control form-control-sm" id="countBox" value="0" disabled>
                         </div>
                     </div>
                     <div class="row g-2 mt-2 align-items-center">
                         <div class="col-md-6">
-                            <label class="form-label small mb-0">字号 <span id="fontScaleVal" class="text-muted"></span></label>
+                            <label class="form-label small mb-0">{{ t('edit_fontsize', '字号') }} <span id="fontScaleVal" class="text-muted"></span></label>
                             <input type="range" class="form-range" id="fontScale" min="0.5" max="1.5" step="0.05" value="1.0">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small mb-0">示例 <span id="fontSample" style="font-size:1.1rem">手写效果</span></label>
+                            <label class="form-label small mb-0">{{ t('edit_sample', '示例') }} <span id="fontSample" style="font-size:1.1rem">{{ t('edit_sample_text', '手写效果') }}</span></label>
                         </div>
                     </div>
                 </div>
@@ -99,14 +104,14 @@
 
             <div class="card mt-3">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-box"></i> 选中框设置</span>
+                    <span><i class="bi bi-box"></i> {{ t('edit_box_settings', '选中框设置') }}</span>
                     <div>
-                        <button class="btn btn-sm btn-outline-danger" onclick="deleteSelected()"><i class="bi bi-trash"></i> 删除</button>
-                        <button class="btn btn-sm btn-outline-secondary" onclick="deselect()">取消选择</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteSelected()"><i class="bi bi-trash"></i> {{ t('edit_delete', '删除') }}</button>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="deselect()">{{ t('edit_deselect', '取消选择') }}</button>
                     </div>
                 </div>
                 <div class="card-body" id="panel">
-                    <p class="text-muted small mb-0">在左侧预览图上拖拽一个框，即可在此设置内容。</p>
+                    <p class="text-muted small mb-0">{{ t('edit_empty', '在左侧预览图上拖拽一个框，即可在此设置内容。') }}</p>
                 </div>
             </div>
         </div>
@@ -289,33 +294,33 @@
     function renderPanel() {
         const p = document.getElementById('panel');
         const a = annById(selectedId);
-        if (!a) { p.innerHTML = '<p class="text-muted small mb-0">在左侧预览图上拖拽一个框，即可在此设置内容。</p>'; return; }
+        if (!a) { p.innerHTML = '<p class="text-muted small mb-0">{{ t('edit_empty', '在左侧预览图上拖拽一个框，即可在此设置内容。') }}</p>'; return; }
         p.innerHTML = `
             <div class="mb-2">
-                <label class="form-label small mb-0">类型</label>
+                <label class="form-label small mb-0">{{ t('edit_type', '类型') }}</label>
                 <select class="form-select form-select-sm" onchange="setType('${a.id}', this.value)">
-                    <option value="text" ${a.type==='text'?'selected':''}>填写文字</option>
-                    <option value="check" ${a.type==='check'?'selected':''}>对勾 ✓</option>
-                    <option value="cross" ${a.type==='cross'?'selected':''}>红叉 ✗</option>
+                    <option value="text" ${a.type==='text'?'selected':''}>{{ t('edit_type_text', '填写文字') }}</option>
+                    <option value="check" ${a.type==='check'?'selected':''}>{{ t('edit_type_check', '对勾 ✓') }}</option>
+                    <option value="cross" ${a.type==='cross'?'selected':''}>{{ t('edit_type_cross', '红叉 ✗') }}</option>
                 </select>
             </div>
             ${a.type==='text' ? `
             <div class="mb-2">
-                <label class="form-label small mb-0">填写内容</label>
+                <label class="form-label small mb-0">{{ t('edit_content', '填写内容') }}</label>
                 <textarea id="ta_${a.id}" class="form-control form-control-sm" rows="2" oninput="setText('${a.id}', this.value)">${esc(a.text||'')}</textarea>
             </div>
             <div class="mb-2">
-                <label class="form-label small mb-0 d-flex justify-content-between">本框字号 <span id="boxfs_${a.id}">×${a.font_scale||1}</span></label>
+                <label class="form-label small mb-0 d-flex justify-content-between">{{ t('edit_box_font', '本框字号') }} <span id="boxfs_${a.id}">×${a.font_scale||1}</span></label>
                 <input type="range" class="form-range" min="0.5" max="2" step="0.05"
                        value="${a.font_scale||1}" oninput="setFontScale('${a.id}', this.value)">
             </div>` : `
             <div class="mb-2">
-                <label class="form-label small mb-0">标记样式</label>
+                <label class="form-label small mb-0">{{ t('edit_mark_style', '标记样式') }}</label>
                 <select class="form-select form-select-sm" onchange="setStyle('${a.id}', this.value)">
                     ${MARK_STYLES.map(s=>`<option value="${s}" ${a.style===s?'selected':''}>${s}</option>`).join('')}
                 </select>
             </div>`}
-            <div class="text-muted small">第 ${a.page} 页 · 位置(${Math.round(a.x)},${Math.round(a.y)}) · 尺寸 ${Math.round(a.width)}×${Math.round(a.height)}pt</div>`;
+            <div class="text-muted small">{{ t('edit_pos', '第') }} ${a.page} {{ t('edit_pos_page', '页') }} · {{ t('edit_pos_pos', '位置') }}(${Math.round(a.x)},${Math.round(a.y)}) · {{ t('edit_pos_size', '尺寸') }} ${Math.round(a.width)}×${Math.round(a.height)}pt</div>`;
     }
     function setType(id, v) {
         const a = annById(id); a.type = v;
@@ -478,9 +483,9 @@
     function doGenerate() {
         // 传完整注解（含空框），空文字框由后端生成时跳过，这样"返回修改"能保留所有框
         const hasContent = annotations.some(a => a.type !== 'text' || (a.text||'').trim());
-        if (!hasContent) { alert('请先框选并填写至少一处内容'); return; }
+        if (!hasContent) { alert('{{ t('edit_need_content', '请先框选并填写至少一处内容') }}'); return; }
         const btn = document.querySelector('.btn-success');
-        btn.disabled = true; btn.textContent = '生成中…';
+        btn.disabled = true; btn.textContent = '{{ t('generating', '生成中…') }}';
         saveAnnotations(true);   // 立即保存最新注解
         fetch('/generate/' + JOB_ID, {
             method: 'POST',
@@ -495,8 +500,8 @@
             })
         }).then(r => r.json()).then(d => {
             if (d.ok) location.href = d.result;
-            else { alert(d.error || '生成失败'); btn.disabled=false; btn.textContent='生成手写 PDF'; }
-        }).catch(() => { alert('网络错误'); btn.disabled=false; btn.textContent='生成手写 PDF'; });
+            else { alert(d.error || '{{ t('preview_generate_err', '生成失败：') }}'); btn.disabled=false; btn.textContent='{{ t('edit_generate', '生成 PDF') }}'; }
+        }).catch(() => { alert('{{ t('preview_net_err', '网络错误') }}'); btn.disabled=false; btn.textContent='{{ t('edit_generate', '生成 PDF') }}'; });
     }
 
     // 字号滑块显示 + 字体实时示例
