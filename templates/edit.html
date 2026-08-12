@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HandScribe - 框选批改</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background:#f5f4ef; font-family: system-ui,"Microsoft YaHei",sans-serif; }
+        .canvas-box { position:relative; background:#fff; border:1px solid #ddd; border-radius:8px; overflow:auto; user-select:none; max-height:78vh; }
+        #previewImg { display:block; width:100%; }
+        #overlay { position:absolute; inset:0; cursor:crosshair; }
+        .ann { position:absolute; border:1px solid rgba(220,40,40,.6); box-sizing:border-box; cursor:move; }
+        .ann .label { position:absolute; top:-18px; left:-1px; background:#dc2828; color:#fff; font-size:11px; line-height:1; padding:2px 5px; border-radius:3px; }
+        .ann .content { width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; font-size:13px; color:#333; }
+        .ann .content.mark { color:#dc2828; font-weight:bold; font-size:20px; }
+        .ann.selected { border:2px solid #1e5fc9; }
+        .ann .handle { position:absolute; width:10px; height:10px; background:#1e5fc9; border:1px solid #fff; border-radius:2px; display:none; }
+        .ann.selected .handle { display:block; }
+        .page-tab { cursor:pointer; }
+        .page-tab.active { background:#2c3e50; color:#fff; border-radius:6px; }
+        .hint { font-size:.78rem; color:#888; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark">
+    <div class="container-fluid">
+        <span class="navbar-brand">✍️ HandScribe</span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-light small d-none d-md-inline">拖拽框选位置 · 拖动/缩放调整 · Delete 删除</span>
+            <button class="btn btn-success btn-sm" onclick="doGenerate()"><i class="bi bi-magic"></i> 生成手写 PDF</button>
+            <a class="btn btn-sm btn-outline-light" href="{{ url_for('index') }}"><i class="bi bi-arrow-left"></i></a>
+        </div>
+    </div>
+</nav>
+
+<div class="container-fluid mt-3">
+    <div class="row g-3">
+        <!-- 左：预览画布 -->
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-file-earmark-text"></i> 页面预览 <span class="hint">（拖拽框选 · 放大看清小字）</span></span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="small"><i class="bi bi-zoom-in"></i></span>
+                        <input type="range" id="zoomRange" min="50" max="300" step="5" value="100" class="form-range" style="width:120px">
+                        <span class="small fw-bold" id="zoomVal" style="width:48px">100%</span>
+                        <div class="btn-group btn-group-sm" id="pageTabs"></div>
+                    </div>
+                </div>
+                <div class="card-body p-2">
+                    <div class="canvas-box" id="canvasBox">
+                        <img id="previewImg" alt="预览">
+                        <div id="overlay"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右：属性面板 -->
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-header"><i class="bi bi-sliders"></i> 全局设置</div>
+                <div class="card-body">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small mb-0">手写字体</label>
+                            <select class="form-select form-select-sm" id="fontSel">
+                                {% for f in fonts %}<option value="{{ f.path }}">{{ f.name }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-0">笔色</label>
+                            <select class="form-select form-select-sm" id="colorSel">
+                                <option value="ink">钢笔蓝黑</option>
+                                <option value="black">纯黑</option>
+                                <option value="blue">蓝色</option>
+                                <option value="red">红笔</option>
+                                <option value="pencil">铅笔灰</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-0">框数</label>
+                            <input class="form-control form-control-sm" id="countBox" value="0" disabled>
+                        </div>
+                    </div>
+                    <div class="row g-2 mt-2 align-items-center">
+                        <div class="col-md-6">
+                            <label class="form-label small mb-0">字号 <span id="fontScaleVal" class="text-muted"></span></label>
+                            <input type="range" class="form-range" id="fontScale" min="0.5" max="1.5" step="0.05" value="1.0">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small mb-0">示例 <span id="fontSample" style="font-size:1.1rem">手写效果</span></label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mt-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-box"></i> 选中框设置</span>
+                    <div>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteSelected()"><i class="bi bi-trash"></i> 删除</button>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="deselect()">取消选择</button>
+                    </div>
+                </div>
+                <div class="card-body" id="panel">
+                    <p class="text-muted small mb-0">在左侧预览图上拖拽一个框，即可在此设置内容。</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const JOB_ID = "{{ job_id }}";
+    const PAGE_COUNT = {{ page_count }};
+    const PREVIEW_SCALE = 150 / 72;   // 预览图 150dpi -> 每 pt 的原始像素
+    const MARK_STYLES = {{ mark_styles|tojson }};
+    const FONTS = {{ fonts|tojson }};
+
+    // 为 static/fonts 的字体注入 @font-face，供字体示例在浏览器中真实显示
+    (function injectFontFaces() {
+        const style = document.createElement('style');
+        FONTS.forEach(f => {
+            const file = f.path.replace(/\\/g, '/').split('/').pop();
+            const family = file.replace(/\.[^.]*$/, '');
+            const url = '/static/fonts/' + encodeURIComponent(file);
+            style.textContent += "@font-face{font-family:'" + family + "';src:url('" + url + "');}\n";
+        });
+        document.head.appendChild(style);
+    })();
+    function fontFamilyOf(value) {
+        const file = (value || '').replace(/\\/g, '/').split('/').pop() || '';
+        return file.replace(/\.[^.]*$/, '');
+    }
+    // 笔色映射（与后端一致）
+    const INK_COLORS = { ink:'#142046', black:'#141414', blue:'#1e3296', red:'#b41e1e', pencil:'#464646' };
+    // 编辑页框内文字的实际字号（px，与框同一坐标换算，近似最终生成效果）
+    function boxFontPx(a) {
+        const n = Math.max((a.text||'').length, 1);
+        let fs = Math.min(a.width / (n * 1.05), a.height / 1.4, 20);   // 自然字号(pt)
+        const gs = parseFloat((document.getElementById('fontScale')||{}).value) || 1;
+        fs = Math.max(fs, 10) * gs * (a.font_scale || 1);
+        return Math.round(fs * PREVIEW_SCALE * dispScale()) + 'px';
+    }
+
+    // ---------- 数据（从后端恢复已保存的注解） ----------
+    let annotations = {{ annotations|tojson }} || [];   // {id,page,x,y,width,height,type,text,style}
+    let currentPage = 1;
+    let selectedId = null;
+    let idSeq = annotations.reduce((m, a) => {
+        const n = parseInt((a.id || '').replace('ann_', ''), 10);
+        return Number.isFinite(n) ? Math.max(m, n) : m;
+    }, 0);
+
+    // ---------- 自动保存（防抖），供"返回修改"时恢复 ----------
+    let saveTimer = null;
+    function saveAnnotations(immediate) {
+        if (immediate) { clearTimeout(saveTimer); }
+        else {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => pushAnnotations(), 500);
+            return;
+        }
+        pushAnnotations();
+    }
+    function pushAnnotations() {
+        try {
+            fetch('/edit/' + JOB_ID + '/save_annotations', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({annotations})
+            });
+        } catch (e) { /* 静默，不阻塞编辑 */ }
+    }
+
+    // 显示换算
+    function dispScale() {
+        const img = document.getElementById('previewImg');
+        if (!img.naturalWidth) return 1;
+        return img.clientWidth / img.naturalWidth;
+    }
+    function ptToPx(pt) { return pt * PREVIEW_SCALE * dispScale(); }
+    function pxToPt(px) { return px / (PREVIEW_SCALE * dispScale()); }
+
+    function annById(id) { return annotations.find(a => a.id === id); }
+
+    // ---------- 页面切换 ----------
+    function renderTabs() {
+        const t = document.getElementById('pageTabs');
+        t.innerHTML = '';
+        for (let p = 1; p <= PAGE_COUNT; p++) {
+            const b = document.createElement('button');
+            b.className = 'btn btn-sm page-tab' + (p === currentPage ? ' active' : '');
+            b.textContent = p;
+            b.onclick = () => showPage(p);
+            t.appendChild(b);
+        }
+    }
+    // ---------- 缩放 ----------
+    let zoom = 1.0;
+    function applyZoom() {
+        const img = document.getElementById('previewImg');
+        const box = document.getElementById('canvasBox');
+        if (!img.naturalWidth || box.clientWidth <= 0) return;
+        const w = box.clientWidth * zoom;
+        img.style.width = w + 'px';
+        overlay.style.width = w + 'px';
+        overlay.style.height = (w * img.naturalHeight / img.naturalWidth) + 'px';
+        document.getElementById('zoomVal').textContent = Math.round(zoom * 100) + '%';
+        renderBoxes();
+    }
+    function setZoom(v) { zoom = v / 100; applyZoom(); }
+    document.getElementById('zoomRange').addEventListener('input', e => setZoom(e.target.value));
+    window.addEventListener('resize', applyZoom);
+
+    // Ctrl + 滚轮：以鼠标位置为中心缩放
+    document.getElementById('canvasBox').addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;               // 需按住 Ctrl
+        e.preventDefault();
+        const box = e.currentTarget;
+        const rect = box.getBoundingClientRect();
+        const offsetX = e.clientX - rect.left;   // 鼠标相对可视区
+        const offsetY = e.clientY - rect.top;
+        const contentX = box.scrollLeft + offsetX;   // 缩放前鼠标下内容坐标
+        const contentY = box.scrollTop + offsetY;
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;     // 上滚放大，下滚缩小
+        const newZoom = Math.min(3, Math.max(0.5, zoom * factor));
+        const k = newZoom / zoom;
+        zoom = newZoom;
+        applyZoom();
+        // 调整滚动，保持鼠标下的内容点不动
+        box.scrollLeft = contentX * k - offsetX;
+        box.scrollTop = contentY * k - offsetY;
+        document.getElementById('zoomRange').value = Math.round(zoom * 100);
+    });
+
+    function showPage(p) {
+        currentPage = p; selectedId = null;
+        const img = document.getElementById('previewImg');
+        img.onload = () => applyZoom();
+        img.src = '/page_preview/' + JOB_ID + '/' + p;
+        renderTabs(); renderPanel();
+    }
+
+    // ---------- 渲染当前页框 ----------
+    const overlay = document.getElementById('overlay');
+    function renderBoxes() {
+        overlay.innerHTML = '';
+        const sel = annById(selectedId);
+        annotations.filter(a => a.page === currentPage).forEach((a, i) => {
+            const el = document.createElement('div');
+            el.className = 'ann' + (sel && sel.id === a.id ? ' selected' : '');
+            el.dataset.id = a.id;
+            el.style.left = ptToPx(a.x) + 'px';
+            el.style.top = ptToPx(a.y) + 'px';
+            el.style.width = Math.max(ptToPx(a.width), 8) + 'px';
+            el.style.height = Math.max(ptToPx(a.height), 8) + 'px';
+            // 内容：文字框直接用手写字体 + 实际字号显示，所见即所得
+            let inner;
+            if (a.type === 'text') {
+                const fam = fontFamilyOf(document.getElementById('fontSel').value);
+                const color = INK_COLORS[document.getElementById('colorSel').value] || '#142046';
+                const fs = boxFontPx(a);
+                inner = '<div class="content" style="font-family:\'' + fam + '\';font-size:' + fs +
+                        ';color:' + color + ';white-space:nowrap;">' + esc(a.text || '') + '</div>';
+            } else {
+                inner = '<div class="content mark">' + (a.type === 'check' ? '✓' : '✗') + '</div>';
+            }
+            el.innerHTML = '<div class="label">' + (i + 1) + '</div>' + inner + handlesHtml();
+            overlay.appendChild(el);
+        });
+        updateCount();
+        saveAnnotations();
+    }
+    function handlesHtml() {
+        const pos = [['nw','0','0','nwse'],['n','50%','0','ns'],['ne','100%','0','nesw'],
+                     ['e','100%','50%','ew'],['se','100%','100%','nwse'],['s','50%','100%','ns'],
+                     ['sw','0','100%','nesw'],['w','0','50%','ew']];
+        return pos.map(h =>
+            `<div class="handle" data-h="${h[0]}" style="left:${h[1]};top:${h[2]};transform:translate(-50%,-50%);cursor:${h[3]}"></div>`
+        ).join('');
+    }
+    function esc(s) { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+    // ---------- 属性面板 ----------
+    function renderPanel() {
+        const p = document.getElementById('panel');
+        const a = annById(selectedId);
+        if (!a) { p.innerHTML = '<p class="text-muted small mb-0">在左侧预览图上拖拽一个框，即可在此设置内容。</p>'; return; }
+        p.innerHTML = `
+            <div class="mb-2">
+                <label class="form-label small mb-0">类型</label>
+                <select class="form-select form-select-sm" onchange="setType('${a.id}', this.value)">
+                    <option value="text" ${a.type==='text'?'selected':''}>填写文字</option>
+                    <option value="check" ${a.type==='check'?'selected':''}>对勾 ✓</option>
+                    <option value="cross" ${a.type==='cross'?'selected':''}>红叉 ✗</option>
+                </select>
+            </div>
+            ${a.type==='text' ? `
+            <div class="mb-2">
+                <label class="form-label small mb-0">填写内容</label>
+                <textarea id="ta_${a.id}" class="form-control form-control-sm" rows="2" oninput="setText('${a.id}', this.value)">${esc(a.text||'')}</textarea>
+            </div>
+            <div class="mb-2">
+                <label class="form-label small mb-0 d-flex justify-content-between">本框字号 <span id="boxfs_${a.id}">×${a.font_scale||1}</span></label>
+                <input type="range" class="form-range" min="0.5" max="2" step="0.05"
+                       value="${a.font_scale||1}" oninput="setFontScale('${a.id}', this.value)">
+            </div>` : `
+            <div class="mb-2">
+                <label class="form-label small mb-0">标记样式</label>
+                <select class="form-select form-select-sm" onchange="setStyle('${a.id}', this.value)">
+                    ${MARK_STYLES.map(s=>`<option value="${s}" ${a.style===s?'selected':''}>${s}</option>`).join('')}
+                </select>
+            </div>`}
+            <div class="text-muted small">第 ${a.page} 页 · 位置(${Math.round(a.x)},${Math.round(a.y)}) · 尺寸 ${Math.round(a.width)}×${Math.round(a.height)}pt</div>`;
+    }
+    function setType(id, v) {
+        const a = annById(id); a.type = v;
+        if (v !== 'text') { a.style = a.style || (v === 'check' ? 'check_bold' : 'cross'); }
+        else { a.text = a.text || ''; }
+        renderBoxes(); renderPanel();
+    }
+    function setText(id, v) { annById(id).text = v; renderBoxes(); }
+    function setStyle(id, v) { annById(id).style = v; renderBoxes(); }
+    function setFontScale(id, v) {
+        annById(id).font_scale = parseFloat(v);
+        const label = document.getElementById('boxfs_' + id);
+        if (label) label.textContent = '×' + v;
+        renderBoxes();
+    }
+    // 画完框后把焦点移到右侧文本输入框，方便直接输入
+    function focusBoxText(id) {
+        const ta = document.getElementById('ta_' + id);
+        if (ta) { ta.focus(); ta.select(); }
+    }
+    function updateCount() { document.getElementById('countBox').value = annotations.filter(a=>a.page===currentPage).length; }
+    function deselect() { selectedId = null; renderBoxes(); renderPanel(); }
+    function deleteSelected() {
+        if (!selectedId) return;
+        annotations = annotations.filter(a => a.id !== selectedId);
+        selectedId = null; renderBoxes(); renderPanel();
+    }
+
+    // ---------- 框选 / 拖动 / 缩放 ----------
+    let drag = null; // {mode:'draw'|'move'|'resize', ...}
+    function annAt(xPx, yPx) {
+        // overlay 内坐标 -> 找最上层框
+        const els = overlay.querySelectorAll('.ann');
+        for (let i = els.length - 1; i >= 0; i--) {
+            const r = els[i].getBoundingClientRect();
+            const r0 = overlay.getBoundingClientRect();
+            if (xPx >= r.left-r0.left && xPx <= r.right-r0.left && yPx >= r.top-r0.top && yPx <= r.bottom-r0.top) {
+                return els[i];
+            }
+        }
+        return null;
+    }
+
+    overlay.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        const o = overlay.getBoundingClientRect();
+        const x = e.clientX - o.left, y = e.clientY - o.top;
+
+        // 命中缩放手柄
+        const handleEl = e.target.closest('.handle');
+        if (handleEl) {
+            const boxEl = handleEl.closest('.ann');
+            select(boxEl.dataset.id);
+            const a = annById(selectedId);
+            drag = { mode:'resize', handle: handleEl.dataset.h,
+                     startX: x, startY: y, sx: a.x, sy: a.y, sw: a.width, sh: a.height };
+            e.preventDefault(); return;
+        }
+        // 命中框 -> 移动
+        const boxEl = e.target.closest('.ann');
+        if (boxEl) {
+            select(boxEl.dataset.id);
+            drag = { mode:'move', startX: x, startY: y };
+            e.preventDefault(); return;
+        }
+        // 空白 -> 画新框
+        deselect();
+        drag = { mode:'draw', startX: x, startY: y, drawing:false };
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!drag) return;
+        const o = overlay.getBoundingClientRect();
+        const x = e.clientX - o.left, y = e.clientY - o.top;
+
+        if (drag.mode === 'draw') {
+            if (!drag.drawing && Math.hypot(x - drag.startX, y - drag.startY) < 4) return;
+            drag.drawing = true;
+            // 画布预览框（临时）
+            renderDrawRect(drag.startX, drag.startY, x, y);
+        } else if (drag.mode === 'move') {
+            const a = annById(selectedId);
+            const dx = pxToPt(x - drag.startX), dy = pxToPt(y - drag.startY);
+            a.x = Math.max(0, a.x + dx); a.y = Math.max(0, a.y + dy);
+            drag.startX = x; drag.startY = y;
+            renderBoxes();
+        } else if (drag.mode === 'resize') {
+            const a = annById(selectedId);
+            resizeAnn(a, drag.handle, pxToPt(x - drag.startX), pxToPt(y - drag.startY), drag.sx, drag.sy, drag.sw, drag.sh);
+            drag.startX = x; drag.startY = y;
+            drag.sx = a.x; drag.sy = a.y; drag.sw = a.width; drag.sh = a.height;
+            renderBoxes();
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (drag && drag.mode === 'draw' && drag.drawing) {
+            clearDrawRect();
+            // 提交新框
+            const o = overlay.getBoundingClientRect();
+            const x1 = pxToPt(drag.drawX1), y1 = pxToPt(drag.drawY1);
+            const x2 = pxToPt(drag.drawX2), y2 = pxToPt(drag.drawY2);
+            const nx = Math.min(x1,x2), ny = Math.min(y1,y2);
+            const nw = Math.abs(x2-x1), nh = Math.abs(y2-y1);
+            if (nw > 3 && nh > 3) {
+                const id = 'ann_' + (++idSeq);
+                annotations.push({ id, page:currentPage, x:nx, y:ny, width:nw, height:nh, type:'text', text:'', style:'check_bold', font_scale:1.0 });
+                selectedId = id;
+                renderBoxes(); renderPanel();
+                focusBoxText(id);   // 自动聚焦，直接输入文本
+            }
+        }
+        drag = null;
+    });
+
+    function select(id) {
+        selectedId = id;
+        const boxEl = overlay.querySelector('.ann.selected');
+        if (boxEl) boxEl.classList.remove('selected');
+        const el = overlay.querySelector(`.ann[data-id="${id}"]`);
+        if (el) el.classList.add('selected');
+        renderPanel();
+    }
+
+    // 临时绘制矩形
+    let drawRect = null;
+    function renderDrawRect(x1, y1, x2, y2) {
+        clearDrawRect();
+        drawRect = document.createElement('div');
+        drawRect.style.cssText = 'position:absolute;border:1.5px dashed #1e5fc9;background:rgba(30,95,201,.08);pointer-events:none;';
+        const nx = Math.min(x1,x2), ny = Math.min(y1,y2);
+        drawRect.style.left = nx+'px'; drawRect.style.top = ny+'px';
+        drawRect.style.width = Math.abs(x2-x1)+'px'; drawRect.style.height = Math.abs(y2-y1)+'px';
+        overlay.appendChild(drawRect);
+        drag.drawX1=x1; drag.drawY1=y1; drag.drawX2=x2; drag.drawY2=y2;
+    }
+    function clearDrawRect() { if (drawRect) { drawRect.remove(); drawRect = null; } }
+
+    // 缩放手柄计算
+    function resizeAnn(a, h, dx, dy, sx, sy, sw, sh) {
+        let nx=sx, ny=sy, nw=sw, nh=sh;
+        if (h.includes('w')) { nx = sx + dx; nw = sw - dx; }
+        if (h.includes('e')) { nw = sw + dx; }
+        if (h.includes('n')) { ny = sy + dy; nh = sh - dy; }
+        if (h.includes('s')) { nh = sh + dy; }
+        if (nw < 8) { if (h.includes('w')) nx = sx + (sw - 8); nw = 8; }
+        if (nh < 8) { if (h.includes('n')) ny = sy + (sh - 8); nh = 8; }
+        a.x = nx; a.y = ny; a.width = nw; a.height = nh;
+    }
+
+    // 键盘删除
+    document.addEventListener('keydown', (e) => {
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+            e.preventDefault(); deleteSelected();
+        }
+        if (e.key === 'Escape') deselect();
+    });
+
+    // ---------- 生成 ----------
+    function doGenerate() {
+        // 传完整注解（含空框），空文字框由后端生成时跳过，这样"返回修改"能保留所有框
+        const hasContent = annotations.some(a => a.type !== 'text' || (a.text||'').trim());
+        if (!hasContent) { alert('请先框选并填写至少一处内容'); return; }
+        const btn = document.querySelector('.btn-success');
+        btn.disabled = true; btn.textContent = '生成中…';
+        saveAnnotations(true);   // 立即保存最新注解
+        fetch('/generate/' + JOB_ID, {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({
+                annotations: annotations,
+                settings: {
+                    font: document.getElementById('fontSel').value,
+                    text_color: document.getElementById('colorSel').value,
+                    font_scale: parseFloat(document.getElementById('fontScale').value),
+                }
+            })
+        }).then(r => r.json()).then(d => {
+            if (d.ok) location.href = d.result;
+            else { alert(d.error || '生成失败'); btn.disabled=false; btn.textContent='生成手写 PDF'; }
+        }).catch(() => { alert('网络错误'); btn.disabled=false; btn.textContent='生成手写 PDF'; });
+    }
+
+    // 字号滑块显示 + 字体实时示例
+    const fontScaleEl = document.getElementById('fontScale');
+    const fontSelEl = document.getElementById('fontSel');
+    function updateFontUI() {
+        document.getElementById('fontScaleVal').textContent = '×' + fontScaleEl.value;
+        const sample = document.getElementById('fontSample');
+        const fam = fontFamilyOf(fontSelEl.value);
+        if (fam) sample.style.fontFamily = "'" + fam + "'";
+        renderBoxes();   // 字体/字号/笔色变化时刷新框内文字（所见即所得）
+    }
+    fontScaleEl.addEventListener('input', updateFontUI);
+    fontSelEl.addEventListener('change', updateFontUI);
+    document.getElementById('colorSel').addEventListener('change', renderBoxes);
+    updateFontUI();
+
+    renderTabs(); showPage(1);
+</script>
+</body>
+</html>

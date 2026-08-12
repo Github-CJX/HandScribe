@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HandScribe - 实时预览</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background:#f5f4ef; font-family: system-ui,"Microsoft YaHei",sans-serif; }
+        .preview-box { background:#fff; border:1px solid #ddd; border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,.12); overflow:auto; position:relative; max-height:80vh; }
+        .preview-box img { display:block; width:100%; }
+        .page-tab { cursor:pointer; }
+        .page-tab.active { background:#2c3e50; color:#fff; border-radius:6px; }
+        .param-group { margin-bottom:.9rem; }
+        .param-group label { font-size:.8rem; margin-bottom:.1rem; display:flex; justify-content:space-between; }
+        .param-group .val { color:#666; font-weight:600; }
+        .form-range { padding:0; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark">
+    <div class="container-fluid">
+        <span class="navbar-brand">✍️ HandScribe <span class="text-white-50 small">实时预览</span></span>
+        <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-outline-light btn-sm" href="{{ url_for('edit', job_id=job_id) }}"><i class="bi bi-pencil"></i> 返回修改</a>
+            <button class="btn btn-success btn-sm" onclick="doDownload()"><i class="bi bi-download"></i> 下载 PDF</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container-fluid mt-3">
+    <div class="row g-3">
+        <!-- 左：参数面板 -->
+        <div class="col-lg-3">
+            <div class="card">
+                <div class="card-header py-2"><i class="bi bi-sliders"></i> 效果参数（实时调整）</div>
+                <div class="card-body">
+                    <div class="param-group">
+                        <label>拍摄风格</label>
+                        <select class="form-select form-select-sm" id="s_style">
+                            <option value="phone">手机拍摄</option>
+                            <option value="scan">扫描仪</option>
+                        </select>
+                    </div>
+                    <div class="param-group">
+                        <label>提亮 <span class="val" id="v_washout"></span></label>
+                        <input type="range" class="form-range" id="s_washout" min="0" max="0.6" step="0.02">
+                    </div>
+                    <div class="param-group">
+                        <label>对比度 <span class="val" id="v_contrast"></span></label>
+                        <input type="range" class="form-range" id="s_contrast" min="0" max="2" step="0.1">
+                    </div>
+                    <div class="param-group">
+                        <label>噪点 <span class="val" id="v_noise"></span></label>
+                        <input type="range" class="form-range" id="s_noise" min="0" max="25" step="1">
+                    </div>
+                    <div class="param-group">
+                        <label>模糊 <span class="val" id="v_blur"></span></label>
+                        <input type="range" class="form-range" id="s_blur" min="0" max="2" step="0.1">
+                    </div>
+                    <div class="param-group">
+                        <label>歪斜 <span class="val" id="v_rotate"></span></label>
+                        <input type="range" class="form-range" id="s_rotate" min="0" max="3" step="0.1">
+                    </div>
+                    <hr>
+                    <div class="param-group">
+                        <label>字间距 <span class="val" id="v_spacing"></span></label>
+                        <input type="range" class="form-range" id="s_spacing" min="0" max="3" step="0.05">
+                        <div class="hint">0=紧凑粘连，1=自然手写，越大越松</div>
+                    </div>
+                    <div class="param-group">
+                        <label>随机扰动 <span class="val" id="v_jitter"></span></label>
+                        <input type="range" class="form-range" id="s_jitter" min="0" max="2" step="0.05">
+                        <div class="hint">0=规整，1=自然手写，越大越潦草</div>
+                    </div>
+                    <div class="param-group">
+                        <label>字基线弯曲 <span class="val" id="v_arc"></span></label>
+                        <input type="range" class="form-range" id="s_arc" min="0" max="3" step="0.1">
+                        <div class="hint">0=整齐不偏，越大字越上下弯曲（默认 0）</div>
+                    </div>
+                    <div class="param-group">
+                        <label>整行倾斜 <span class="val" id="v_slope"></span></label>
+                        <input type="range" class="form-range" id="s_slope" min="0" max="2" step="0.1">
+                        <div class="hint">0=横平竖直，越大整行越倾斜（默认 0）</div>
+                    </div>
+                    <div class="param-group">
+                        <label>基准字大小 <span class="val" id="v_base_size"></span></label>
+                        <input type="range" class="form-range" id="s_base_size" min="20" max="100" step="1">
+                        <div class="hint">整体手写字的自然大小（pt）</div>
+                    </div>
+                    <div class="param-group">
+                        <label>每字大小差异 <span class="val" id="v_size_var"></span></label>
+                        <input type="range" class="form-range" id="s_size_var" min="0" max="4" step="0.05">
+                        <div class="hint">每个字最大/最小差值，0=一样大，越大字越参差</div>
+                    </div>
+                    <div class="d-grid">
+                        <button class="btn btn-outline-secondary btn-sm" onclick="reshuffle()"><i class="bi bi-shuffle"></i> 换一手字</button>
+                    </div>
+                    <div class="param-group">
+                        <label>笔色</label>
+                        <select class="form-select form-select-sm" id="s_text_color">
+                            <option value="ink">钢笔蓝黑</option>
+                            <option value="black">纯黑</option>
+                            <option value="blue">蓝色</option>
+                            <option value="red">红笔</option>
+                            <option value="pencil">铅笔灰</option>
+                        </select>
+                    </div>
+                    <div class="param-group">
+                        <label>字体</label>
+                        <select class="form-select form-select-sm" id="s_font">
+                            {% for f in fonts %}<option value="{{ f.path }}">{{ f.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右：预览 -->
+        <div class="col-lg-9">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="text-muted small"><i class="bi bi-lightning-charge"></i> 调整左侧参数实时更新 · <b>Ctrl+滚轮</b>放大预览</span>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="small fw-bold" id="zoomVal" style="width:48px">100%</span>
+                    <div class="btn-group btn-group-sm" id="pageTabs"></div>
+                </div>
+            </div>
+            <div class="preview-box" id="previewBox">
+                <img id="previewImg" alt="预览">
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const JOB_ID = "{{ job_id }}";
+    const PAGE_COUNT = {{ page_count }};
+    const FONTS = {{ fonts|tojson }};
+    const INIT = {{ settings|tojson }} || {};
+
+    const DEFAULTS = {
+        style: INIT.style || 'phone',
+        washout: INIT.washout ?? 0,
+        contrast: INIT.contrast ?? 0,
+        noise: INIT.noise ?? 0,
+        blur: INIT.blur ?? 0,
+        rotate: INIT.rotate ?? 0,
+        spacing: INIT.spacing ?? 1.0,
+        jitter: INIT.jitter ?? 0,
+        arc: INIT.arc ?? 0,
+        slope: INIT.slope ?? 0,
+        base_size: INIT.base_size ?? 40,
+        size_var: INIT.size_var ?? 0,
+        font_scale: 1.0,   // 字号固定，由"基准字大小"控制
+        text_color: INIT.text_color || 'ink',
+        font: INIT.font || (FONTS.length ? FONTS[0].path : ''),
+        seed: INIT.seed ?? 0,
+    };
+
+    let currentPage = 1;
+    let updateTimer = null;
+    const img = document.getElementById('previewImg');
+
+    // 同步控件与数值标签
+    function syncControls() {
+        setVal('style', DEFAULTS.style);
+        setVal('washout', DEFAULTS.washout);
+        setVal('contrast', DEFAULTS.contrast);
+        setVal('noise', DEFAULTS.noise);
+        setVal('blur', DEFAULTS.blur);
+        setVal('rotate', DEFAULTS.rotate);
+        setVal('spacing', DEFAULTS.spacing);
+        setVal('jitter', DEFAULTS.jitter);
+        setVal('arc', DEFAULTS.arc);
+        setVal('slope', DEFAULTS.slope);
+        setVal('base_size', DEFAULTS.base_size);
+        setVal('size_var', DEFAULTS.size_var);
+        document.getElementById('s_text_color').value = DEFAULTS.text_color;
+        // 字体：若已存的不在列表，用第一个
+        const fontSel = document.getElementById('s_font');
+        const exists = FONTS.some(f => f.path === DEFAULTS.font);
+        fontSel.value = exists ? DEFAULTS.font : (FONTS.length ? FONTS[0].path : '');
+    }
+    function setVal(key, v) {
+        const el = document.getElementById('s_' + key);
+        if (el) el.value = v;
+        const val = document.getElementById('v_' + key);
+        if (val) val.textContent = v;
+    }
+
+    function collectSettings() {
+        return {
+            style: document.getElementById('s_style').value,
+            washout: parseFloat(document.getElementById('s_washout').value),
+            contrast: parseFloat(document.getElementById('s_contrast').value),
+            noise: parseFloat(document.getElementById('s_noise').value),
+            blur: parseFloat(document.getElementById('s_blur').value),
+            rotate: parseFloat(document.getElementById('s_rotate').value),
+            spacing: parseFloat(document.getElementById('s_spacing').value),
+            jitter: parseFloat(document.getElementById('s_jitter').value),
+            arc: parseFloat(document.getElementById('s_arc').value),
+            slope: parseFloat(document.getElementById('s_slope').value),
+            base_size: parseFloat(document.getElementById('s_base_size').value),
+            size_var: parseFloat(document.getElementById('s_size_var').value),
+            font_scale: DEFAULTS.font_scale,   // 固定 1.0，字号由基准字大小控制
+            text_color: document.getElementById('s_text_color').value,
+            font: document.getElementById('s_font').value,
+            seed: DEFAULTS.seed,
+        };
+    }
+
+    // "换一手字"：改变种子，整篇手写重新随机（不影响其它参数）
+    function reshuffle() {
+        DEFAULTS.seed = (DEFAULTS.seed + 1) >>> 0;
+        updatePreview();
+    }
+
+    // 防抖实时预览
+    function updatePreview() {
+        clearTimeout(updateTimer);
+        updateTimer = setTimeout(() => {
+            fetch('/preview_update/' + JOB_ID, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ page: currentPage, settings: collectSettings() })
+            }).then(r => r.blob()).then(blob => {
+                img.src = URL.createObjectURL(blob);
+            }).catch(() => {});
+        }, 300);
+    }
+
+    // 绑定所有参数控件
+    ['style','washout','contrast','noise','blur','rotate','spacing','jitter','arc','slope','base_size','size_var','text_color','font']
+        .forEach(key => {
+            const el = document.getElementById('s_' + key);
+            if (!el) return;
+            el.addEventListener('input', () => {
+                if (key === 'style') {
+                    // 切换风格时也刷新
+                }
+                const v = document.getElementById('v_' + key);
+                if (v) v.textContent = el.value;
+                updatePreview();
+            });
+        });
+
+    function renderTabs() {
+        const t = document.getElementById('pageTabs');
+        t.innerHTML = '';
+        for (let p = 1; p <= PAGE_COUNT; p++) {
+            const b = document.createElement('button');
+            b.className = 'btn btn-sm page-tab' + (p === currentPage ? ' active' : '');
+            b.textContent = p;
+            b.onclick = () => { currentPage = p; renderTabs(); updatePreview(); };
+            t.appendChild(b);
+        }
+    }
+
+    function doDownload() {
+        const btn = document.querySelector('.btn-success');
+        btn.disabled = true; btn.textContent = '生成中…';
+        fetch('/generate/' + JOB_ID, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ settings: collectSettings() })
+        }).then(r => r.json()).then(d => {
+            // 无论成功失败都先恢复按钮，避免卡在"生成中"
+            btn.disabled = false; btn.textContent = '下载 PDF';
+            if (d.ok) {
+                // 用隐藏链接触发下载（附件下载不导航页面，按钮保持可用）
+                const a = document.createElement('a');
+                a.href = '/download/' + JOB_ID;
+                a.download = 'filled.pdf';
+                document.body.appendChild(a); a.click(); a.remove();
+            } else {
+                alert(d.error || '生成失败');
+            }
+        }).catch(() => { alert('网络错误'); btn.disabled=false; btn.textContent='下载 PDF'; });
+    }
+
+    // ---------- Ctrl+滚轮缩放（同批改页） ----------
+    let zoom = 1.0;
+    const previewBox = document.getElementById('previewBox');
+    function applyZoom() {
+        if (!img.naturalWidth || previewBox.clientWidth <= 0) return;
+        img.style.width = (previewBox.clientWidth * zoom) + 'px';
+        document.getElementById('zoomVal').textContent = Math.round(zoom * 100) + '%';
+    }
+    window.addEventListener('resize', applyZoom);
+    previewBox.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        const rect = previewBox.getBoundingClientRect();
+        const ox = previewBox.scrollLeft + (e.clientX - rect.left);
+        const oy = previewBox.scrollTop + (e.clientY - rect.top);
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;
+        const nz = Math.min(3, Math.max(0.5, zoom * factor));
+        const k = nz / zoom;
+        zoom = nz;
+        applyZoom();
+        previewBox.scrollLeft = ox * k - (e.clientX - rect.left);
+        previewBox.scrollTop = oy * k - (e.clientY - rect.top);
+    });
+
+    syncControls();
+    renderTabs();
+    updatePreview();
+    img.onload = () => applyZoom();
+</script>
+</body>
+</html>
